@@ -1,0 +1,46 @@
+workflows:
+  ios-unsigned-build:
+    name: Build iOS IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Merge split files
+        script: |
+          if ls Libraries/libiPhone-lib.a.part* 1> /dev/null 2>&1; then
+            cat Libraries/libiPhone-lib.a.part* > Libraries/libiPhone-lib.a
+            rm Libraries/libiPhone-lib.a.part*
+          fi
+      - name: Install CocoaPods
+        script: |
+          if [ -f "Podfile" ]; then
+            pod install --repo-update
+          fi
+      - name: Build Xcode Project
+        script: |
+          if [ -f "Unity-iPhone.xcworkspace" ]; then
+            TARGET_FLAG="-workspace Unity-iPhone.xcworkspace"
+          else
+            TARGET_FLAG="-project Unity-iPhone.xcodeproj"
+          fi
+
+          xcodebuild $TARGET_FLAG \
+            -scheme Unity-iPhone \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$PWD/DerivedData" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            CODE_SIGN_ALLOWED=NO \
+            CODE_SIGN_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONLY_ACTIVE_ARCH=NO
+      - name: Package IPA
+        script: |
+          mkdir -p Payload
+          APP_PATH=$(find "$PWD/DerivedData/Build/Products/Release-iphoneos" -name "*.app" | head -n 1)
+          cp -r "$APP_PATH" Payload/
+          zip -r -y MyGame.ipa Payload
+    artifacts:
+      - MyGame.ipa
